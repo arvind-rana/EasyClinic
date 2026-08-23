@@ -9,7 +9,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Check, X, User, Medal, FileText, ExternalLink } from "lucide-react";
+import { Check, X, User, Medal, FileText, ExternalLink, Clock } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import {
   Dialog,
@@ -100,6 +100,16 @@ export function PendingDoctors({ doctors }) {
                             {doctor.specialty} • {doctor.experience} years
                             experience
                           </p>
+                          <div className="flex items-center text-xs text-emerald-400 mt-1 bg-emerald-900/10 px-2 py-0.5 rounded w-fit border border-emerald-900/20">
+                            <Clock className="h-3.5 w-3.5 mr-1" />
+                            {doctor.availabilities && doctor.availabilities.length > 0 ? (
+                              <span>
+                                {format(new Date(doctor.availabilities[0].startTime), "h:mm a")} - {format(new Date(doctor.availabilities[0].endTime), "h:mm a")}
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground">No availability set</span>
+                            )}
+                          </div>
                         </div>
                       </div>
                       <div className="flex items-center gap-2 self-end md:self-auto">

@@ -7,11 +7,18 @@ import { db } from "@/lib/prisma";
  */
 export async function getDoctorsBySpecialty(specialty) {
   try {
+    const decodedSpecialty = decodeURIComponent(specialty).trim();
     const doctors = await db.user.findMany({
       where: {
         role: "DOCTOR",
         verificationStatus: "VERIFIED",
-        specialty: specialty.split("%20").join(" "),
+        specialty: {
+          equals: decodedSpecialty,
+          mode: "insensitive",
+        },
+      },
+      include: {
+        availabilities: true,
       },
       orderBy: {
         name: "asc",

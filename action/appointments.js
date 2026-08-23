@@ -8,13 +8,62 @@ import { Vonage } from "@vonage/server-sdk";
 import { addDays, addMinutes, format, isBefore, endOfDay } from "date-fns";
 import { Auth } from "@vonage/auth";
 
-// Initialize Vonage Video API client
-const credentials = new Auth({
-  applicationId: process.env.NEXT_PUBLIC_VONAGE_APPLICATION_ID,
-  privateKey: process.env.VONAGE_PRIVATE_KEY,
-});
-const options = {};
-const vonage = new Vonage(credentials, options);
+// Helper to format multiline RSA private keys from environment variables
+function formatPrivateKey(key) {
+  if (!key) return "";
+  let formatted = key.trim();
+  if (
+    (formatted.startsWith('"') && formatted.endsWith('"')) ||
+    (formatted.startsWith("'") && formatted.endsWith("'"))
+  ) {
+    formatted = formatted.slice(1, -1);
+  }
+  formatted = formatted.replace(/\\n/g, "\n").replace(/\r\n/g, "\n").trim();
+
+  // If missing standard PEM header/footer, wrap key automatically
+  if (
+    !formatted.includes("BEGIN PRIVATE KEY") &&
+    !formatted.includes("BEGIN RSA PRIVATE KEY")
+  ) {
+    formatted = `-----BEGIN PRIVATE KEY-----\n${formatted}\n-----END PRIVATE KEY-----`;
+  }
+  return formatted;
+}
+
+// Helper to initialize Vonage Video API client dynamically with env validation
+function getVonageClient() {
+  const appId = process.env.NEXT_PUBLIC_VONAGE_APPLICATION_ID;
+  const rawPrivateKey = process.env.VONAGE_PRIVATE_KEY;
+
+  if (
+    !appId ||
+    !rawPrivateKey ||
+    appId === "your_vonage_application_id_here" ||
+    rawPrivateKey === "your_vonage_private_key_here"
+  ) {
+    throw new Error(
+      "Vonage Video API credentials are missing or unconfigured in .env file. Please set NEXT_PUBLIC_VONAGE_APPLICATION_ID and VONAGE_PRIVATE_KEY."
+    );
+  }
+
+  const formattedPrivateKey = formatPrivateKey(rawPrivateKey);
+
+  if (
+    !formattedPrivateKey.includes("BEGIN PRIVATE KEY") &&
+    !formattedPrivateKey.includes("BEGIN RSA PRIVATE KEY")
+  ) {
+    throw new Error(
+      "Invalid VONAGE_PRIVATE_KEY format. Vonage Video API requires a valid RSA private key starting with '-----BEGIN PRIVATE KEY-----'. Please copy the full content of your private.key file into .env."
+    );
+  }
+
+  const credentials = new Auth({
+    applicationId: appId,
+    privateKey: formattedPrivateKey,
+  });
+
+  return new Vonage(credentials);
+}
 
 /**
  * Book a new appointment with a doctor
@@ -136,6 +185,7 @@ export async function bookAppointment(formData) {
     });
 
     revalidatePath("/appointments");
+    revalidatePath("/doctor");
     return { success: true, appointment: appointment };
   } catch (error) {
     console.error("Failed to book appointment:", error);
@@ -148,6 +198,7 @@ export async function bookAppointment(formData) {
  */
 async function createVideoSession() {
   try {
+    const vonage = getVonageClient();
     const session = await vonage.video.createSession({ mediaMode: "routed" });
     return session.sessionId;
   } catch (error) {
@@ -229,6 +280,7 @@ export async function generateVideoToken(formData) {
     });
 
     // Generate the token with appropriate role and expiration
+    const vonage = getVonageClient();
     const token = vonage.video.generateClientToken(appointment.videoSessionId, {
       role: "publisher", // Both doctor and patient can publish streams
       expireTime: expirationTime,

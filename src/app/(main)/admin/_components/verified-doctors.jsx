@@ -9,9 +9,10 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Check, Ban, Loader2, User, Search } from "lucide-react";
+import { Check, Ban, Loader2, User, Search, Clock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { format } from "date-fns";
 import { updateDoctorActiveStatus } from "../../../../../action/admin";
 import useFetch from "../../../../../hooks/use-fetch";
 import { toast } from "sonner";
@@ -29,10 +30,13 @@ export function VerifiedDoctors({ doctors }) {
 
   const filteredDoctors = doctors.filter((doctor) => {
     const query = searchTerm.toLowerCase();
+    const name = doctor.name ? doctor.name.toLowerCase() : "";
+    const specialty = doctor.specialty ? doctor.specialty.toLowerCase() : "";
+    const email = doctor.email ? doctor.email.toLowerCase() : "";
     return (
-      doctor.name.toLowerCase().includes(query) ||
-      doctor.specialty.toLowerCase().includes(query) ||
-      doctor.email.toLowerCase().includes(query)
+      name.includes(query) ||
+      specialty.includes(query) ||
+      email.includes(query)
     );
   });
 
@@ -112,15 +116,25 @@ export function VerifiedDoctors({ doctors }) {
                           </div>
                           <div>
                             <h3 className="font-medium text-white">
-                              {doctor.name}
+                              {doctor.name || "Unnamed Doctor"}
                             </h3>
                             <p className="text-sm text-muted-foreground">
-                              {doctor.specialty} • {doctor.experience} years
+                              {doctor.specialty || "General"} • {doctor.experience ?? 0} years
                               experience
                             </p>
                             <p className="text-sm text-muted-foreground mt-1">
-                              {doctor.email}
+                              {doctor.email || "No email"}
                             </p>
+                            <div className="flex items-center text-xs text-emerald-400 mt-2 bg-emerald-900/10 px-2 py-1 rounded w-fit border border-emerald-900/20">
+                              <Clock className="h-3.5 w-3.5 mr-1" />
+                              {doctor.availabilities && doctor.availabilities.length > 0 ? (
+                                <span>
+                                  Availability: {format(new Date(doctor.availabilities[0].startTime), "h:mm a")} - {format(new Date(doctor.availabilities[0].endTime), "h:mm a")}
+                                </span>
+                              ) : (
+                                <span className="text-muted-foreground">No availability set</span>
+                              )}
+                            </div>
                           </div>
                         </div>
                         <div className="flex items-center gap-2 self-end md:self-auto">

@@ -41,6 +41,9 @@ export async function getPendingDoctors() {
         role: "DOCTOR",
         verificationStatus: "PENDING",
       },
+      include: {
+        availabilities: true,
+      },
       orderBy: {
         createdAt: "desc",
       },
@@ -64,6 +67,9 @@ export async function getVerifiedDoctors() {
       where: {
         role: "DOCTOR",
         verificationStatus: "VERIFIED",
+      },
+      include: {
+        availabilities: true,
       },
       orderBy: {
         name: "asc",

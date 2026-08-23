@@ -18,7 +18,7 @@ export default async function DoctorDashboardPage() {
      // getDoctorEarnings(),
      // getDoctorPayouts(),
    // ]);
-   const [appointmentsData,availabilityData] = await Promise.all([
+   const [availabilityData, appointmentsData] = await Promise.all([
     getDoctorAvailability(),
     getDoctorAppointments(),
   ]);
