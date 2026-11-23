@@ -45,6 +45,21 @@ const Header = async () => {
         </Link>
         <div className="flex items-center space-x-2">
           <SignedIn>
+            <Button
+              asChild
+              variant="outline"
+              className="hidden items-center gap-2 md:inline-flex"
+            >
+              <Link href="/profile">
+                <User className="h-4 w-4" />
+                My Profile
+              </Link>
+            </Button>
+            <Button asChild variant="ghost" className="h-10 w-10 p-0 md:hidden">
+              <Link href="/profile" aria-label="My profile">
+                <User className="h-4 w-4" />
+              </Link>
+            </Button>
            
            {/* Admin Links */}
            {user?.role === "ADMIN" && (

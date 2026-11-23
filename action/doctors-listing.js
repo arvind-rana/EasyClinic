@@ -18,7 +18,13 @@ export async function getDoctorsBySpecialty(specialty) {
         },
       },
       include: {
-        availabilities: true,
+        availabilities: {
+          where: {
+            status: "AVAILABLE",
+            endTime: { gt: new Date() },
+          },
+          orderBy: { startTime: "asc" },
+        },
       },
       orderBy: {
         name: "asc",

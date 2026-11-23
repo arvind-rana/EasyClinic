@@ -12,14 +12,16 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Clock, Plus, Loader2, AlertCircle } from "lucide-react";
+import { Clock, Plus, Loader2, AlertCircle, CalendarDays } from "lucide-react";
 import { format } from "date-fns";
 import { setAvailabilitySlots } from "../../../../../action/doctor";
 import useFetch from "../../../../../hooks/use-fetch";
 import { toast } from "sonner";
+import { useRouter } from "next/navigation";
 
 export function AvailabilitySettings({ slots }) {
   const [showForm, setShowForm] = useState(false);
+  const router = useRouter();
 
   // Custom hook for server action
   const { loading, fn: submitSlots, data } = useFetch(setAvailabilitySlots);
@@ -28,25 +30,23 @@ export function AvailabilitySettings({ slots }) {
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors },
   } = useForm({
     defaultValues: {
+      date: format(new Date(), "yyyy-MM-dd"),
       startTime: "",
       endTime: "",
     },
   });
 
-  function createLocalDateFromTime(timeStr) {
+  const selectedDate = watch("date");
+  const today = format(new Date(), "yyyy-MM-dd");
+
+  function createLocalDateFromDateAndTime(dateStr, timeStr) {
+    const [year, month, day] = dateStr.split("-").map(Number);
     const [hours, minutes] = timeStr.split(":").map(Number);
-    const now = new Date();
-    const date = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-      hours,
-      minutes
-    );
-    return date;
+    return new Date(year, month - 1, day, hours, minutes);
   }
 
   // Handle slot submission
@@ -55,11 +55,13 @@ export function AvailabilitySettings({ slots }) {
 
     const formData = new FormData();
 
-    const today = new Date().toISOString().split("T")[0];
+    const startDate = createLocalDateFromDateAndTime(data.date, data.startTime);
+    const endDate = createLocalDateFromDateAndTime(data.date, data.endTime);
 
-    // Create date objects
-    const startDate = createLocalDateFromTime(data.startTime);
-    const endDate = createLocalDateFromTime(data.endTime);
+    if (data.date < today || startDate <= new Date()) {
+      toast.error("Choose a future date and a start time that has not passed");
+      return;
+    }
 
     if (startDate >= endDate) {
       toast.error("End time must be after start time");
@@ -76,9 +78,10 @@ export function AvailabilitySettings({ slots }) {
   useEffect(() => {
     if (data && data?.success) {
       setShowForm(false);
+      router.refresh();
       toast.success("Availability slots updated successfully");
     }
-  }, [data]);
+  }, [data, router]);
 
   // Format time string for display
   const formatTimeString = (dateString) => {
@@ -97,7 +100,7 @@ export function AvailabilitySettings({ slots }) {
           Availability Settings
         </CardTitle>
         <CardDescription>
-          Set your daily availability for patient appointments
+          Choose the exact date and hours patients can book
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -126,11 +129,11 @@ export function AvailabilitySettings({ slots }) {
                       </div>
                       <div>
                         <p className="text-white font-medium">
-                          {formatTimeString(slot.startTime)} -{" "}
+                          {format(new Date(slot.startTime), "EEE, MMM d, yyyy")} · {formatTimeString(slot.startTime)} -{" "}
                           {formatTimeString(slot.endTime)}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {slot.appointment ? "Booked" : "Available"}
+                          {slot.status === "BOOKED" ? "Booked" : "Available for booking"}
                         </p>
                       </div>
                     </div>
@@ -144,7 +147,7 @@ export function AvailabilitySettings({ slots }) {
               className="w-full bg-emerald-600 hover:bg-emerald-700"
             >
               <Plus className="h-4 w-4 mr-2" />
-              Set Availability Time
+              Add Date & Time
             </Button>
           </>
         ) : (
@@ -153,10 +156,28 @@ export function AvailabilitySettings({ slots }) {
             className="space-y-4 border border-emerald-900/20 rounded-md p-4"
           >
             <h3 className="text-lg font-medium text-white mb-2">
-              Set Daily Availability
+              Add Availability
             </h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <p className="text-sm text-muted-foreground">
+              Add a specific appointment window. You can create availability for multiple dates.
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="availabilityDate">Date</Label>
+                <div className="relative">
+                  <CalendarDays className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-emerald-400" />
+                  <Input
+                    id="availabilityDate"
+                    type="date"
+                    min={today}
+                    {...register("date", { required: "Date is required" })}
+                    className="bg-background border-emerald-900/20 pl-10"
+                  />
+                </div>
+                {errors.date && <p className="text-sm font-medium text-red-500">{errors.date.message}</p>}
+              </div>
               <div className="space-y-2">
                 <Label htmlFor="startTime">Start Time</Label>
                 <Input
@@ -171,6 +192,9 @@ export function AvailabilitySettings({ slots }) {
                   <p className="text-sm font-medium text-red-500">
                     {errors.startTime.message}
                   </p>
+                )}
+                {selectedDate === today && (
+                  <p className="text-xs text-muted-foreground">For today, choose a time later than now.</p>
                 )}
               </div>
 
@@ -224,10 +248,9 @@ export function AvailabilitySettings({ slots }) {
             How Availability Works
           </h4>
           <p className="text-muted-foreground text-sm">
-            Setting your daily availability allows patients to book appointments
-            during those hours. The same availability applies to all days. You
-            can update your availability at any time, but existing booked
-            appointments will not be affected.
+            Patients can book 30-minute appointments inside each date and time
+            window you add. Past dates and times are not bookable, and existing
+            appointments remain unchanged.
           </p>
         </div>
       </CardContent>

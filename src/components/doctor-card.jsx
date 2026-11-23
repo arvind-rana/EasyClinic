@@ -18,9 +18,10 @@ export function DoctorCard({ doctor }) {
     }
     const slot = doctor.availabilities[0];
     try {
+      const date = format(new Date(slot.startTime), "EEE, MMM d");
       const start = format(new Date(slot.startTime), "h:mm a");
       const end = format(new Date(slot.endTime), "h:mm a");
-      return `${start} - ${end}`;
+      return `${date}, ${start} - ${end}`;
     } catch (e) {
       return null;
     }
@@ -72,7 +73,7 @@ export function DoctorCard({ doctor }) {
                 </div>
                 <div className="flex items-center">
                   <Clock className="mr-1.5 h-4 w-4 text-emerald-400" />
-                  {schedule ? `Available: ${schedule}` : "No slots set"}
+                    {schedule ? `Availability: ${schedule}` : "No upcoming slots"}
                 </div>
               </div>
 

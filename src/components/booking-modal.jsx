@@ -67,7 +67,19 @@ export function BookingModal({ doctor, isOpen, onClose }) {
     }
   }, [bookingError]);
 
-  const days = slotsData?.days || [];
+  const daysByDate = (slotsData?.slots || []).reduce((groups, slot) => {
+    const slotDate = new Date(slot.startTime);
+    const date = format(slotDate, "yyyy-MM-dd");
+    if (!groups[date]) {
+      groups[date] = {
+        date,
+        slots: [],
+      };
+    }
+    groups[date].slots.push(slot);
+    return groups;
+  }, {});
+  const days = Object.values(daysByDate);
   const currentDay = days[selectedDateIndex];
   const availableSlots = currentDay?.slots || [];
 
@@ -189,7 +201,7 @@ export function BookingModal({ doctor, isOpen, onClose }) {
                         }`}
                       >
                         <p className="text-xs uppercase font-semibold">
-                          {format(new Date(dayObj.date), "EEE, MMM d")}
+                          {format(new Date(dayObj.slots[0].startTime), "EEE, MMM d")}
                         </p>
                         <p className="text-[10px] mt-0.5 opacity-80">
                           {count === 0 ? "No slots" : `${count} available`}
@@ -223,7 +235,7 @@ export function BookingModal({ doctor, isOpen, onClose }) {
                           {isSelected && (
                             <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
                           )}
-                          {slot.formatted}
+                          {format(new Date(slot.startTime), "h:mm a")} - {format(new Date(slot.endTime), "h:mm a")}
                         </button>
                       );
                     })}

@@ -29,49 +29,47 @@ export async function setAvailabilitySlots(formData) {
     }
 
     // Get form data
-    const startTime = formData.get("startTime");
-    const endTime = formData.get("endTime");
+    const startTimeValue = formData.get("startTime");
+    const endTimeValue = formData.get("endTime");
 
     // Validate input
-    if (!startTime || !endTime) {
+    if (!startTimeValue || !endTimeValue) {
       throw new Error("Start time and end time are required");
+    }
+
+    const startTime = new Date(startTimeValue);
+    const endTime = new Date(endTimeValue);
+    if (Number.isNaN(startTime.getTime()) || Number.isNaN(endTime.getTime())) {
+      throw new Error("Please provide a valid availability date and time");
+    }
+
+    if (startTime <= new Date()) {
+      throw new Error("Availability must start in the future");
     }
 
     if (startTime >= endTime) {
       throw new Error("Start time must be before end time");
     }
 
-    // Check if the doctor already has slots
-    const existingSlots = await db.availability.findMany({
+    const overlappingAvailability = await db.availability.findFirst({
       where: {
         doctorId: doctor.id,
+        status: "AVAILABLE",
+        startTime: { lt: endTime },
+        endTime: { gt: startTime },
       },
     });
 
-    // If slots exist, delete them all (we're replacing them)
-    if (existingSlots.length > 0) {
-      // Don't delete slots that already have appointments
-      const slotsWithNoAppointments = existingSlots.filter(
-        (slot) => !slot.appointment
-      );
-
-      if (slotsWithNoAppointments.length > 0) {
-        await db.availability.deleteMany({
-          where: {
-            id: {
-              in: slotsWithNoAppointments.map((slot) => slot.id),
-            },
-          },
-        });
-      }
+    if (overlappingAvailability) {
+      throw new Error("This time overlaps availability you already added");
     }
 
     // Create new availability slot
     const newSlot = await db.availability.create({
       data: {
         doctorId: doctor.id,
-        startTime: new Date(startTime),
-        endTime: new Date(endTime),
+        startTime,
+        endTime,
         status: "AVAILABLE",
       },
     });
@@ -109,6 +107,7 @@ export async function getDoctorAvailability() {
     const availabilitySlots = await db.availability.findMany({
       where: {
         doctorId: doctor.id,
+        endTime: { gt: new Date() },
       },
       orderBy: {
         startTime: "asc",
