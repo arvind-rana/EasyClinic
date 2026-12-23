@@ -11,27 +11,20 @@ import DoctorAppointmentsList from "./_components/appointments-list";
 export default async function DoctorDashboardPage() {
   const user = await getCurrentUser();
 
-  //const [appointmentsData, availabilityData, earningsData, payoutsData] =
-   // await Promise.all([
-    //  getDoctorAppointments(),
-     // getDoctorAvailability(),
-     // getDoctorEarnings(),
-     // getDoctorPayouts(),
-   // ]);
-   const [availabilityData, appointmentsData] = await Promise.all([
-    getDoctorAvailability(),
-    getDoctorAppointments(),
-  ]);
-
-  //   // Redirect if not a doctor
+  // Redirect if not a doctor
   if (user?.role !== "DOCTOR") {
     redirect("/onboarding");
   }
 
-  // If already verified, redirect to dashboard
+  // Redirect if not verified yet
   if (user?.verificationStatus !== "VERIFIED") {
     redirect("/doctor/verification");
   }
+
+  const [availabilityData, appointmentsData] = await Promise.all([
+    getDoctorAvailability(),
+    getDoctorAppointments(),
+  ]);
 
   return (
     <Tabs

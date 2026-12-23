@@ -12,12 +12,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Clock, Calendar, Coins, Loader2, CheckCircle2, User } from "lucide-react";
+import { Calendar, Coins, Loader2, CheckCircle2, User } from "lucide-react";
 import { format } from "date-fns";
 import { getAvailableTimeSlots, bookAppointment } from "../../action/appointments";
 import useFetch from "../../hooks/use-fetch";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
+import { DoctorAvailabilityList } from "@/components/doctor-availability-list";
+import { sortAvailabilities } from "@/lib/availability";
 
 export function BookingModal({ doctor, isOpen, onClose }) {
   const router = useRouter();
@@ -100,22 +102,7 @@ export function BookingModal({ doctor, isOpen, onClose }) {
     await submitBooking(formData);
   };
 
-  // Format doctor's general schedule
-  const getDoctorDailyHours = () => {
-    if (!doctor?.availabilities || doctor.availabilities.length === 0) {
-      return null;
-    }
-    const slot = doctor.availabilities[0];
-    try {
-      const start = format(new Date(slot.startTime), "h:mm a");
-      const end = format(new Date(slot.endTime), "h:mm a");
-      return `${start} - ${end}`;
-    } catch (e) {
-      return null;
-    }
-  };
-
-  const dailyHours = getDoctorDailyHours();
+  const doctorAvailabilities = sortAvailabilities(doctor?.availabilities);
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -146,14 +133,16 @@ export function BookingModal({ doctor, isOpen, onClose }) {
 
         <div className="space-y-5 py-2">
           {/* Doctor Schedule Information */}
-          <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-md bg-emerald-950/20 border border-emerald-900/20 text-sm">
-            <div className="flex items-center text-emerald-400 font-medium">
-              <Clock className="h-4 w-4 mr-1.5 shrink-0" />
-              <span>
-                Working Hours: {dailyHours ? dailyHours : "Not explicitly set"}
-              </span>
+          <div className="flex items-start justify-between gap-3 p-3 rounded-md bg-emerald-950/20 border border-emerald-900/20 text-sm">
+            <div className="min-w-0 flex-1">
+              <DoctorAvailabilityList
+                availabilities={doctorAvailabilities}
+                label="Availability Windows"
+                emptyText="Working Hours: Not explicitly set"
+                badgeClassName="border-emerald-900/30 bg-emerald-900/20 text-emerald-300"
+              />
             </div>
-            <div className="flex items-center text-emerald-300 bg-emerald-900/30 px-2 py-0.5 rounded text-xs">
+            <div className="flex items-center text-emerald-300 bg-emerald-900/30 px-2 py-0.5 rounded text-xs shrink-0">
               <Coins className="h-3.5 w-3.5 mr-1" />
               2 Credits
             </div>
@@ -176,6 +165,8 @@ export function BookingModal({ doctor, isOpen, onClose }) {
                 <p className="text-sm">
                   {fetchError
                     ? fetchError.message || "Failed to load time slots"
+                    : doctorAvailabilities.length > 0
+                    ? "All slots in the doctor's availability periods are currently booked."
                     : "No availability set by doctor."}
                 </p>
               </div>

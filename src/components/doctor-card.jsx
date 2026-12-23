@@ -1,33 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Award, Coins, Stethoscope, UserRound, Clock, Calendar } from "lucide-react";
+import { Award, Coins, Stethoscope, UserRound, Calendar } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { format } from "date-fns";
 import { BookingModal } from "@/components/booking-modal";
+import { DoctorAvailabilityList } from "@/components/doctor-availability-list";
 
 export function DoctorCard({ doctor }) {
   const [isBookingOpen, setIsBookingOpen] = useState(false);
-
-  // Format doctor's general schedule display
-  const getDailySchedule = () => {
-    if (!doctor?.availabilities || doctor.availabilities.length === 0) {
-      return null;
-    }
-    const slot = doctor.availabilities[0];
-    try {
-      const date = format(new Date(slot.startTime), "EEE, MMM d");
-      const start = format(new Date(slot.startTime), "h:mm a");
-      const end = format(new Date(slot.endTime), "h:mm a");
-      return `${date}, ${start} - ${end}`;
-    } catch (e) {
-      return null;
-    }
-  };
-
-  const schedule = getDailySchedule();
 
   return (
     <>
@@ -66,15 +48,17 @@ export function DoctorCard({ doctor }) {
                 </Badge>
               </div>
 
-              <div className="mt-4 grid grid-cols-1 gap-2 text-sm text-muted-foreground sm:grid-cols-2">
+              <div className="mt-4 space-y-2.5 text-sm text-muted-foreground">
                 <div className="flex items-center">
                   <Award className="mr-1.5 h-4 w-4 text-emerald-400" />
                   {doctor.experience ?? 0} years experience
                 </div>
-                <div className="flex items-center">
-                  <Clock className="mr-1.5 h-4 w-4 text-emerald-400" />
-                    {schedule ? `Availability: ${schedule}` : "No upcoming slots"}
-                </div>
+
+                <DoctorAvailabilityList
+                  availabilities={doctor?.availabilities}
+                  label="Available Times"
+                  emptyText="No upcoming slots"
+                />
               </div>
 
               {doctor.description && (

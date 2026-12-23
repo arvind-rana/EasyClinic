@@ -54,7 +54,7 @@ export async function setAvailabilitySlots(formData) {
     const overlappingAvailability = await db.availability.findFirst({
       where: {
         doctorId: doctor.id,
-        status: "AVAILABLE",
+        status: { in: ["AVAILABLE", "BOOKED"] },
         startTime: { lt: endTime },
         endTime: { gt: startTime },
       },
@@ -75,6 +75,8 @@ export async function setAvailabilitySlots(formData) {
     });
 
     revalidatePath("/doctor");
+    revalidatePath("/doctors", "layout");
+    revalidatePath("/admin");
     return { success: true, slot: newSlot };
   } catch (error) {
     console.error("Failed to set availability slots:", error);
@@ -83,7 +85,86 @@ export async function setAvailabilitySlots(formData) {
 }
 
 /**
- * Get doctor's current availability slots
+ * Delete an availability slot only if no appointments are booked inside it
+ */
+export async function deleteAvailabilitySlot(formData) {
+  const { userId } = await auth();
+
+  if (!userId) {
+    throw new Error("Unauthorized");
+  }
+
+  try {
+    const doctor = await db.user.findUnique({
+      where: {
+        clerkUserId: userId,
+        role: "DOCTOR",
+      },
+    });
+
+    if (!doctor) {
+      throw new Error("Doctor not found");
+    }
+
+    const slotId =
+      typeof formData === "string" ? formData : formData?.get?.("slotId");
+
+    if (!slotId) {
+      throw new Error("Availability ID is required");
+    }
+
+    await db.$transaction(async (tx) => {
+      const slot = await tx.availability.findFirst({
+        where: {
+          id: slotId,
+          doctorId: doctor.id,
+        },
+      });
+
+      if (!slot) {
+        throw new Error("Availability time period not found");
+      }
+
+      if (slot.status === "BOOKED") {
+        throw new Error(
+          "Cannot delete availability because an appointment has already been booked"
+        );
+      }
+
+      const bookedAppointment = await tx.appointment.findFirst({
+        where: {
+          doctorId: doctor.id,
+          status: { in: ["SCHEDULED", "COMPLETED"] },
+          startTime: { lt: slot.endTime },
+          endTime: { gt: slot.startTime },
+        },
+      });
+
+      if (bookedAppointment) {
+        throw new Error(
+          "Cannot delete availability because an appointment has already been booked for this time period"
+        );
+      }
+
+      await tx.availability.delete({
+        where: {
+          id: slot.id,
+        },
+      });
+    });
+
+    revalidatePath("/doctor");
+    revalidatePath("/doctors", "layout");
+    revalidatePath("/admin");
+    return { success: true, deletedSlotId: slotId };
+  } catch (error) {
+    console.error("Failed to delete availability slot:", error);
+    throw new Error(error?.message || "Failed to delete availability slot");
+  }
+}
+
+/**
+ * Get doctor's current availability slots along with booking status
  */
 export async function getDoctorAvailability() {
   const { userId } = await auth();
@@ -104,17 +185,56 @@ export async function getDoctorAvailability() {
       throw new Error("Doctor not found");
     }
 
+    const now = new Date();
     const availabilitySlots = await db.availability.findMany({
       where: {
         doctorId: doctor.id,
-        endTime: { gt: new Date() },
+        endTime: { gt: now },
       },
       orderBy: {
         startTime: "asc",
       },
     });
 
-    return { slots: availabilitySlots };
+    if (availabilitySlots.length === 0) {
+      return { slots: [] };
+    }
+
+    const minStart = availabilitySlots[0].startTime;
+    const maxEnd = availabilitySlots.reduce(
+      (latest, slot) => (slot.endTime > latest ? slot.endTime : latest),
+      availabilitySlots[0].endTime
+    );
+
+    const appointments = await db.appointment.findMany({
+      where: {
+        doctorId: doctor.id,
+        status: { in: ["SCHEDULED", "COMPLETED"] },
+        startTime: { lt: maxEnd },
+        endTime: { gt: minStart },
+      },
+      select: {
+        id: true,
+        startTime: true,
+        endTime: true,
+      },
+    });
+
+    const slotsWithBookingInfo = availabilitySlots.map((slot) => {
+      const bookedCount = appointments.filter(
+        (appointment) =>
+          appointment.startTime < slot.endTime &&
+          appointment.endTime > slot.startTime
+      ).length;
+
+      return {
+        ...slot,
+        bookedCount,
+        hasBookedAppointments: slot.status === "BOOKED" || bookedCount > 0,
+      };
+    });
+
+    return { slots: slotsWithBookingInfo };
   } catch (error) {
     throw new Error("Failed to fetch availability slots " + error.message);
   }
@@ -212,6 +332,10 @@ export async function cancelAppointment(formData) {
     }
 
     // Perform cancellation in a transaction
+    if (appointment.status !== "SCHEDULED") {
+      throw new Error("Only scheduled appointments can be cancelled");
+    }
+
     await db.$transaction(async (tx) => {
       // Update the appointment status to CANCELLED
       await tx.appointment.update({
@@ -267,12 +391,9 @@ export async function cancelAppointment(formData) {
       });
     });
 
-    // Determine which path to revalidate based on user role
-    if (user.role === "DOCTOR") {
-      revalidatePath("/doctor");
-    } else if (user.role === "PATIENT") {
-      revalidatePath("/appointments");
-    }
+    revalidatePath("/doctor");
+    revalidatePath("/appointments");
+    revalidatePath("/doctors", "layout");
 
     return { success: true };
   } catch (error) {

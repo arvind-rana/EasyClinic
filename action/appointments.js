@@ -185,31 +185,63 @@ export async function bookAppointment(formData) {
     // Create a new Vonage Video API session
     const sessionId = await createVideoSession();
 
-    // Deduct credits from patient and add to doctor
-    const { success, error } = await deductCreditsForAppointment(
-      patient.id,
-      doctor.id
-    );
+    // Atomically re-verify availability, check overlap, deduct credits, and create appointment
+    const appointment = await db.$transaction(async (tx) => {
+      const activeAvailability = await tx.availability.findFirst({
+        where: {
+          doctorId: doctor.id,
+          status: "AVAILABLE",
+          startTime: { lte: startTime },
+          endTime: { gte: endTime },
+        },
+      });
 
-    if (!success) {
-      throw new Error(error || "Failed to deduct credits");
-    }
+      if (!activeAvailability) {
+        throw new Error(
+          "This time is no longer available. Please choose another slot."
+        );
+      }
 
-    // Create the appointment with the video session ID
-    const appointment = await db.appointment.create({
-      data: {
-        patientId: patient.id,
-        doctorId: doctor.id,
-        startTime,
-        endTime,
-        patientDescription,
-        status: "SCHEDULED",
-        videoSessionId: sessionId, // Store the Vonage session ID
-      },
+      const concurrentBooking = await tx.appointment.findFirst({
+        where: {
+          doctorId: doctor.id,
+          status: "SCHEDULED",
+          startTime: { lt: endTime },
+          endTime: { gt: startTime },
+        },
+      });
+
+      if (concurrentBooking) {
+        throw new Error("This time slot is already booked");
+      }
+
+      const { success, error } = await deductCreditsForAppointment(
+        patient.id,
+        doctor.id,
+        tx
+      );
+
+      if (!success) {
+        throw new Error(error || "Failed to deduct credits");
+      }
+
+      return tx.appointment.create({
+        data: {
+          patientId: patient.id,
+          doctorId: doctor.id,
+          startTime,
+          endTime,
+          patientDescription,
+          status: "SCHEDULED",
+          videoSessionId: sessionId, // Store the Vonage session ID
+        },
+      });
     });
 
     revalidatePath("/appointments");
     revalidatePath("/doctor");
+    revalidatePath("/doctors", "layout");
+    revalidatePath("/admin");
     return { success: true, appointment: appointment };
   } catch (error) {
     console.error("Failed to book appointment:", error);

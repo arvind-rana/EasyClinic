@@ -9,7 +9,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Check, X, User, Medal, FileText, ExternalLink, Clock } from "lucide-react";
+import { Check, X, User, Medal, FileText, ExternalLink } from "lucide-react";
+import { DoctorAvailabilityList } from "@/components/doctor-availability-list";
 import { Separator } from "@/components/ui/separator";
 import {
   Dialog,
@@ -87,12 +88,12 @@ export function PendingDoctors({ doctors }) {
                   className="bg-background border-emerald-900/20 hover:border-emerald-700/30 transition-all"
                 >
                   <CardContent className="p-4">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                      <div className="flex items-center gap-3">
-                        <div className="bg-muted/20 rounded-full p-2">
+                    <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                      <div className="flex items-start gap-3 min-w-0 flex-1">
+                        <div className="bg-muted/20 rounded-full p-2 shrink-0">
                           <User className="h-5 w-5 text-emerald-400" />
                         </div>
-                        <div>
+                        <div className="min-w-0 flex-1">
                           <h3 className="font-medium text-white">
                             {doctor.name}
                           </h3>
@@ -100,19 +101,17 @@ export function PendingDoctors({ doctors }) {
                             {doctor.specialty} • {doctor.experience} years
                             experience
                           </p>
-                          <div className="flex items-center text-xs text-emerald-400 mt-1 bg-emerald-900/10 px-2 py-0.5 rounded w-fit border border-emerald-900/20">
-                            <Clock className="h-3.5 w-3.5 mr-1" />
-                            {doctor.availabilities && doctor.availabilities.length > 0 ? (
-                              <span>
-                                {format(new Date(doctor.availabilities[0].startTime), "h:mm a")} - {format(new Date(doctor.availabilities[0].endTime), "h:mm a")}
-                              </span>
-                            ) : (
-                              <span className="text-muted-foreground">No availability set</span>
-                            )}
+                          <div className="mt-2">
+                            <DoctorAvailabilityList
+                              availabilities={doctor.availabilities}
+                              label="Availability"
+                              emptyText="No availability set"
+                              badgeClassName="border-emerald-900/20 bg-emerald-900/10 text-emerald-400"
+                            />
                           </div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 self-end md:self-auto">
+                      <div className="flex items-center gap-2 self-end md:self-auto shrink-0">
                         <Badge
                           variant="outline"
                           className="bg-amber-900/20 border-amber-900/30 text-amber-400"
@@ -240,6 +239,18 @@ export function PendingDoctors({ doctors }) {
                 <p className="text-muted-foreground whitespace-pre-line">
                   {selectedDoctor.description}
                 </p>
+              </div>
+
+              <Separator className="bg-emerald-900/20" />
+
+              {/* Availability Schedule */}
+              <div className="space-y-2">
+                <DoctorAvailabilityList
+                  availabilities={selectedDoctor.availabilities}
+                  label="Availability Schedule"
+                  emptyText="No upcoming availability set"
+                  badgeClassName="border-emerald-900/20 bg-emerald-900/10 text-emerald-400"
+                />
               </div>
             </div>
 

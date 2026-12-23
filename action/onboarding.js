@@ -97,13 +97,13 @@ export async function setUserRole(formData) {
  * Gets the current user's complete profile information
  */
 export async function getCurrentUser() {
-  const { userId } = await auth();
-
-  if (!userId) {
-    return null;
-  }
-
   try {
+    const { userId } = await auth();
+
+    if (!userId) {
+      return null;
+    }
+
     let user = await db.user.findUnique({
       where: {
         clerkUserId: userId,
@@ -116,7 +116,13 @@ export async function getCurrentUser() {
 
     return user;
   } catch (error) {
-    console.error("Failed to get user information:", error.message);
+    if (
+      error?.digest === "DYNAMIC_SERVER_USAGE" ||
+      String(error?.digest || "").startsWith("NEXT_")
+    ) {
+      throw error;
+    }
+    console.error("Failed to get user information:", error);
     return null;
   }
 }

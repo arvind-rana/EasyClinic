@@ -36,13 +36,21 @@ export async function getPendingDoctors() {
   if (!isAdmin) throw new Error("Unauthorized");
 
   try {
+    const now = new Date();
     const pendingDoctors = await db.user.findMany({
       where: {
         role: "DOCTOR",
         verificationStatus: "PENDING",
       },
       include: {
-        availabilities: true,
+        availabilities: {
+          where: {
+            endTime: { gt: now },
+          },
+          orderBy: {
+            startTime: "asc",
+          },
+        },
       },
       orderBy: {
         createdAt: "desc",
@@ -63,13 +71,21 @@ export async function getVerifiedDoctors() {
   if (!isAdmin) throw new Error("Unauthorized");
 
   try {
+    const now = new Date();
     const verifiedDoctors = await db.user.findMany({
       where: {
         role: "DOCTOR",
         verificationStatus: "VERIFIED",
       },
       include: {
-        availabilities: true,
+        availabilities: {
+          where: {
+            endTime: { gt: now },
+          },
+          orderBy: {
+            startTime: "asc",
+          },
+        },
       },
       orderBy: {
         name: "asc",
