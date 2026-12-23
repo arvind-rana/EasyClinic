@@ -2,7 +2,7 @@ import { getPatientAppointments } from "../../../../action/patient";
 import { getCurrentUser } from "../../../../action/onboarding";
 import { redirect } from "next/navigation";
 import { Calendar } from "lucide-react";
-import { AppointmentCard } from "@/components/appointment-card";
+import { PatientAppointmentsList } from "./_components/appointments-list";
 
 export default async function PatientAppointmentsPage() {
   const user = await getCurrentUser();
@@ -37,15 +37,7 @@ export default async function PatientAppointmentsPage() {
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
-          {appointments.map((appointment) => (
-            <AppointmentCard
-              key={appointment.id}
-              appointment={appointment}
-              userRole="PATIENT"
-            />
-          ))}
-        </div>
+        <PatientAppointmentsList appointments={appointments} />
       )}
     </div>
   );

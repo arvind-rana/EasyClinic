@@ -88,45 +88,46 @@ export function PendingDoctors({ doctors }) {
                   className="bg-background border-emerald-900/20 hover:border-emerald-700/30 transition-all"
                 >
                   <CardContent className="p-4">
-                    <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-                      <div className="flex items-start gap-3 min-w-0 flex-1">
-                        <div className="bg-muted/20 rounded-full p-2 shrink-0">
-                          <User className="h-5 w-5 text-emerald-400" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="font-medium text-white">
-                            {doctor.name}
-                          </h3>
-                          <p className="text-sm text-muted-foreground">
-                            {doctor.specialty} • {doctor.experience} years
-                            experience
-                          </p>
-                          <div className="mt-2">
-                            <DoctorAvailabilityList
-                              availabilities={doctor.availabilities}
-                              label="Availability"
-                              emptyText="No availability set"
-                              badgeClassName="border-emerald-900/20 bg-emerald-900/10 text-emerald-400"
-                            />
+                    <div className="flex flex-col gap-4">
+                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="bg-emerald-900/20 border border-emerald-800/30 rounded-full p-2.5 shrink-0">
+                            <User className="h-5 w-5 text-emerald-400" />
+                          </div>
+                          <div className="min-w-0">
+                            <h3 className="font-semibold text-white truncate">
+                              {doctor.name}
+                            </h3>
+                            <p className="text-sm text-muted-foreground">
+                              {doctor.specialty} • {doctor.experience} years
+                              experience
+                            </p>
                           </div>
                         </div>
+
+                        <div className="flex items-center gap-2 self-end md:self-auto shrink-0">
+                          <Badge
+                            variant="outline"
+                            className="bg-amber-900/20 border-amber-900/30 text-amber-400"
+                          >
+                            Pending
+                          </Badge>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleViewDetails(doctor)}
+                            className="border-emerald-900/30 hover:bg-muted/80"
+                          >
+                            View Details
+                          </Button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2 self-end md:self-auto shrink-0">
-                        <Badge
-                          variant="outline"
-                          className="bg-amber-900/20 border-amber-900/30 text-amber-400"
-                        >
-                          Pending
-                        </Badge>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleViewDetails(doctor)}
-                          className="border-emerald-900/30 hover:bg-muted/80"
-                        >
-                          View Details
-                        </Button>
-                      </div>
+
+                      <DoctorAvailabilityList
+                        availabilities={doctor.availabilities}
+                        label="Scheduled Availability"
+                        emptyText="No upcoming availability set"
+                      />
                     </div>
                   </CardContent>
                 </Card>
@@ -249,7 +250,6 @@ export function PendingDoctors({ doctors }) {
                   availabilities={selectedDoctor.availabilities}
                   label="Availability Schedule"
                   emptyText="No upcoming availability set"
-                  badgeClassName="border-emerald-900/20 bg-emerald-900/10 text-emerald-400"
                 />
               </div>
             </div>
