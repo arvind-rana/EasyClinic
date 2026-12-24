@@ -25,20 +25,35 @@ export default function VideoCall({ sessionId, token }) {
 
   const sessionRef = useRef(null);
   const publisherRef = useRef(null);
+  const initializedRef = useRef(false);
 
   const router = useRouter();
 
-  const appId = process.env.NEXT_PUBLIC_VONAGE_APPLICATION_ID;
+  const appId = process.env.NEXT_PUBLIC_VONAGE_APPLICATION_ID?.trim();
 
-  // Handle script load
-  const handleScriptLoad = () => {
-    setScriptLoaded(true);
+  // Detect already-loaded OpenTok script across client-side navigations
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.OT) {
+      setScriptLoaded(true);
+    }
+  }, []);
+
+  // Initialize session once script is loaded and DOM elements are mounted
+  useEffect(() => {
+    if (!scriptLoaded || initializedRef.current) return;
     if (!window.OT) {
       toast.error("Failed to load Vonage Video API");
       setIsLoading(false);
       return;
     }
+
+    initializedRef.current = true;
     initializeSession();
+  }, [scriptLoaded]);
+
+  // Handle script load
+  const handleScriptLoad = () => {
+    setScriptLoaded(true);
   };
 
   // Initialize video session
@@ -49,17 +64,14 @@ export default function VideoCall({ sessionId, token }) {
       return;
     }
 
-    console.log({ appId, sessionId, token });
-
     try {
       // Initialize the session
-      sessionRef.current = window.OT.initSession(appId, sessionId);
+      const session = window.OT.initSession(appId, sessionId);
+      sessionRef.current = session;
 
       // Subscribe to new streams
-      sessionRef.current.on("streamCreated", (event) => {
-        console.log(event, "New stream created");
-
-        sessionRef.current.subscribe(
+      session.on("streamCreated", (event) => {
+        session.subscribe(
           event.stream,
           "subscriber",
           {
@@ -69,6 +81,7 @@ export default function VideoCall({ sessionId, token }) {
           },
           (error) => {
             if (error) {
+              console.error("Subscriber error:", error);
               toast.error("Error connecting to other participant's stream");
             }
           }
@@ -76,57 +89,60 @@ export default function VideoCall({ sessionId, token }) {
       });
 
       // Handle session events
-      sessionRef.current.on("sessionConnected", () => {
+      session.on("sessionConnected", () => {
         setIsConnected(true);
         setIsLoading(false);
 
-        // THIS IS THE FIX - Initialize publisher AFTER session connects
-        publisherRef.current = window.OT.initPublisher(
-          "publisher", // This targets the div with id="publisher"
+        const publisher = window.OT.initPublisher(
+          "publisher",
           {
-            insertMode: "replace", // Change from "append" to "replace"
+            insertMode: "replace",
             width: "100%",
             height: "100%",
             publishAudio: isAudioEnabled,
             publishVideo: isVideoEnabled,
           },
-          (error) => {
-            if (error) {
-              console.error("Publisher error:", error);
-              toast.error("Error initializing your camera and microphone");
-            } else {
-              console.log(
-                "Publisher initialized successfully - you should see your video now"
+          (pubError) => {
+            if (pubError) {
+              console.error("Publisher error:", pubError);
+              toast.error(
+                pubError.message || "Error initializing your camera and microphone"
               );
+              return;
+            }
+
+            if (sessionRef.current) {
+              sessionRef.current.publish(publisher, (publishError) => {
+                if (publishError) {
+                  console.error("Error publishing stream:", publishError);
+                  toast.error(
+                    publishError.message || "Error publishing your stream"
+                  );
+                }
+              });
             }
           }
         );
+        publisherRef.current = publisher;
       });
 
-      sessionRef.current.on("sessionDisconnected", () => {
+      session.on("sessionDisconnected", () => {
         setIsConnected(false);
       });
 
       // Connect to the session
-      sessionRef.current.connect(token, (error) => {
+      session.connect(token, (error) => {
         if (error) {
-          toast.error("Error connecting to video session");
-        } else {
-          // Publish your stream AFTER connecting
-          if (publisherRef.current) {
-            sessionRef.current.publish(publisherRef.current, (error) => {
-              if (error) {
-                console.log("Error publishing stream:", error);
-                toast.error("Error publishing your stream");
-              } else {
-                console.log("Stream published successfully");
-              }
-            });
-          }
+          console.error("Vonage session connect error:", error);
+          setIsLoading(false);
+          toast.error(
+            error.message || "Error connecting to video session. Check your Vonage credentials."
+          );
         }
       });
     } catch (error) {
-      toast.error("Failed to initialize video call");
+      console.error("Failed to initialize video call:", error);
+      toast.error(error?.message || "Failed to initialize video call");
       setIsLoading(false);
     }
   };

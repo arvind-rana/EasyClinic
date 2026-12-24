@@ -7,8 +7,11 @@ import { deductCreditsForAppointment } from "./credits";
 import { Vonage } from "@vonage/server-sdk";
 import { addMinutes, isBefore } from "date-fns";
 import { Auth } from "@vonage/auth";
+import { createPrivateKey } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 
-// Helper to format multiline RSA private keys from environment variables
+// Helper to format multiline RSA private keys from environment variables or file paths
 function formatPrivateKey(key) {
   if (!key) return "";
   let formatted = key.trim();
@@ -18,7 +21,34 @@ function formatPrivateKey(key) {
   ) {
     formatted = formatted.slice(1, -1);
   }
+
+  // Support pointing VONAGE_PRIVATE_KEY to a .key file path (e.g. src/lib/private.key)
+  if (!formatted.includes("BEGIN") && !formatted.includes("\\n") && !formatted.includes("\n")) {
+    const resolvedPath = path.isAbsolute(formatted)
+      ? formatted
+      : path.resolve(process.cwd(), formatted);
+    if (existsSync(resolvedPath)) {
+      formatted = readFileSync(resolvedPath, "utf8");
+    }
+  }
+
   formatted = formatted.replace(/\\n/g, "\n").replace(/\r\n/g, "\n").trim();
+
+  // Normalize PEM body whitespace so values split across .env lines remain valid.
+  const pemMatch = formatted.match(/^(-----BEGIN [^-]+-----)([\s\S]*?)(-----END [^-]+-----)$/);
+  if (pemMatch) {
+    formatted = `${pemMatch[1]}\n${pemMatch[2].replace(/\s+/g, "")}\n${pemMatch[3]}`;
+  }
+
+  // Detect truncated multiline PEM keys from unquoted .env entries
+  if (
+    (formatted.includes("BEGIN PRIVATE KEY") && !formatted.includes("END PRIVATE KEY")) ||
+    (formatted.includes("BEGIN RSA PRIVATE KEY") && !formatted.includes("END RSA PRIVATE KEY"))
+  ) {
+    throw new Error(
+      "VONAGE_PRIVATE_KEY in .env is truncated (missing END PRIVATE KEY). Wrap multi-line keys in double quotes or replace line breaks with \\n on a single line."
+    );
+  }
 
   // If missing standard PEM header/footer, wrap key automatically
   if (
@@ -30,10 +60,37 @@ function formatPrivateKey(key) {
   return formatted;
 }
 
+// Next.js dotenv parsing can stop at the first physical newline in a quoted
+// PEM value. Recover the complete value from the env file in that case.
+function getConfiguredPrivateKey() {
+  const envValue = process.env.VONAGE_PRIVATE_KEY;
+  if (envValue && envValue.includes("END PRIVATE KEY")) {
+    return envValue;
+  }
+
+  for (const envFile of [".env", ".env.local"]) {
+    const envPath = path.resolve(process.cwd(), envFile);
+    if (!existsSync(envPath)) continue;
+
+    const contents = readFileSync(envPath, "utf8");
+    const match = contents.match(/^VONAGE_PRIVATE_KEY\s*=\s*["']([\s\S]*?)["']\s*$/m);
+    if (match?.[1]?.includes("END PRIVATE KEY")) {
+      return match[1];
+    }
+  }
+
+  return envValue;
+}
+
 // Helper to initialize Vonage Video API client dynamically with env validation
 function getVonageClient() {
-  const appId = process.env.NEXT_PUBLIC_VONAGE_APPLICATION_ID;
-  const rawPrivateKey = process.env.VONAGE_PRIVATE_KEY;
+  // Video authentication uses an Application ID + that application's private key.
+  // Prefer the server-only name, but keep the existing public name for compatibility.
+  const appId = (
+    process.env.VONAGE_APPLICATION_ID ||
+    process.env.NEXT_PUBLIC_VONAGE_APPLICATION_ID
+  )?.trim();
+  const rawPrivateKey = getConfiguredPrivateKey();
 
   if (
     !appId ||
@@ -48,12 +105,11 @@ function getVonageClient() {
 
   const formattedPrivateKey = formatPrivateKey(rawPrivateKey);
 
-  if (
-    !formattedPrivateKey.includes("BEGIN PRIVATE KEY") &&
-    !formattedPrivateKey.includes("BEGIN RSA PRIVATE KEY")
-  ) {
+  try {
+    createPrivateKey(formattedPrivateKey);
+  } catch (keyError) {
     throw new Error(
-      "Invalid VONAGE_PRIVATE_KEY format. Vonage Video API requires a valid RSA private key starting with '-----BEGIN PRIVATE KEY-----'. Please copy the full content of your private.key file into .env."
+      `Invalid VONAGE_PRIVATE_KEY (${keyError.message}). Ensure you copied the full private key from your Vonage application and formatted it properly in .env.`
     );
   }
 
@@ -63,6 +119,14 @@ function getVonageClient() {
   });
 
   return new Vonage(credentials);
+}
+
+function getVonageOperationError(error, operation) {
+  if (error?.response?.status === 401) {
+    return `Vonage rejected the credentials while ${operation} (401). Video requires a Vonage Application ID and the private key downloaded from that exact same Video application. The value must not be an account API key. Rotate the key if it was exposed.`;
+  }
+
+  return `${operation}: ${error?.message || "Unknown Vonage error"}`;
 }
 
 /**
@@ -258,7 +322,7 @@ async function createVideoSession() {
     const session = await vonage.video.createSession({ mediaMode: "routed" });
     return session.sessionId;
   } catch (error) {
-    throw new Error("Failed to create video session: " + error.message);
+    throw new Error(getVonageOperationError(error, "creating a video session"));
   }
 }
 
@@ -335,27 +399,32 @@ export async function generateVideoToken(formData) {
       userId: user.id,
     });
 
+    // Ensure the appointment has a video session ID (create one if missing)
+    const videoSessionId =
+      appointment.videoSessionId || (await createVideoSession());
+
     // Generate the token with appropriate role and expiration
     const vonage = getVonageClient();
-    const token = vonage.video.generateClientToken(appointment.videoSessionId, {
+    const token = vonage.video.generateClientToken(videoSessionId, {
       role: "publisher", // Both doctor and patient can publish streams
       expireTime: expirationTime,
       data: connectionData,
     });
 
-    // Update the appointment with the token
+    // Update the appointment with the session ID and token
     await db.appointment.update({
       where: {
         id: appointmentId,
       },
       data: {
+        videoSessionId,
         videoSessionToken: token,
       },
     });
 
     return {
       success: true,
-      videoSessionId: appointment.videoSessionId,
+      videoSessionId,
       token: token,
     };
   } catch (error) {
